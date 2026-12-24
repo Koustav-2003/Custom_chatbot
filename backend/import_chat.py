@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 from collections import Counter
 from pathlib import Path
 from dotenv import load_dotenv
@@ -34,7 +35,11 @@ def main():
     test = [e for e in examples if e["session_id"] in test_sessions]
     profile = style.summarize(train)
     with database.connect() as db:
-        db.execute("INSERT OR REPLACE INTO dataset (id,training,heldout,profile) VALUES (1,?,?,?)", (json.dumps(train, ensure_ascii=False), json.dumps(test, ensure_ascii=False), json.dumps(profile, ensure_ascii=False)))
+        values = (json.dumps(train, ensure_ascii=False), json.dumps(test, ensure_ascii=False), json.dumps(profile, ensure_ascii=False))
+        if os.getenv("DATABASE_URL", "").strip():
+            db.execute("INSERT INTO dataset (id,training,heldout,profile) VALUES (1,%s,%s,%s) ON CONFLICT (id) DO UPDATE SET training=EXCLUDED.training, heldout=EXCLUDED.heldout, profile=EXCLUDED.profile", values)
+        else:
+            db.execute("INSERT OR REPLACE INTO dataset (id,training,heldout,profile) VALUES (1,?,?,?)", values)
     print(f"Imported {len(train)} retrieval examples and {len(test)} held-out examples. Existing chatbot history was kept.")
     print("The original export is not copied. The database contains sensitive conversation excerpts.")
 
